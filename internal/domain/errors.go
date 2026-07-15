@@ -22,6 +22,7 @@ var (
 	ErrForbidden          = errors.New("forbidden: insufficient permissions")
 	ErrInvalidCredentials = errors.New("invalid email or password")
 	ErrAccountDisabled    = errors.New("account is disabled")
+	ErrInvalidRole        = errors.New("role is invalid")
 )
 
 // Payment state machine errors

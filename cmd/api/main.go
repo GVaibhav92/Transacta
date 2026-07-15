@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"net/http"
@@ -10,37 +11,60 @@ import (
 	"syscall"
 
 	"github.com/GVaibhav92/Transacta/internal/config"
+	"github.com/GVaibhav92/Transacta/internal/handler"
+	"github.com/GVaibhav92/Transacta/internal/repository/postgres"
+	"github.com/GVaibhav92/Transacta/internal/router"
+	"github.com/GVaibhav92/Transacta/internal/service"
 )
 
 func main() {
+
 	cfg, err := config.Load()
 	if err != nil {
-		log.Fatalf("configuration error: %v", err)
+		log.Fatalf("[FATAL] configuration error: %v", err)
 	}
 
-	log.Printf("starting %s in %s mode", cfg.App.Name, cfg.App.Env)
+	log.Printf("[INFO] starting %s (env=%s)", cfg.App.Name, cfg.App.Env)
 
-	router := http.NewServeMux()
+	db, err := postgres.Connect(cfg.Database)
+	if err != nil {
+		log.Fatalf("[FATAL] database connection failed: %v", err)
+	}
+	defer func() {
+		if err := db.Close(); err != nil {
+			log.Printf("[WARN] error closing database: %v", err)
+		}
+	}()
 
-	router.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusOK)
-		fmt.Fprintf(w, `{"status":"ok","service":"%s"}`, cfg.App.Name)
+	log.Printf("[INFO] database connected (host=%s db=%s)", cfg.Database.Host, cfg.Database.Name)
+
+	// Repositories
+	userRepo := postgres.NewUserRepo(db)
+
+	// Services
+	authService := service.NewAuthService(userRepo, cfg.JWT)
+
+	// Handlers
+	authHandler := handler.NewAuthHandler(authService)
+
+	// Router
+	ginRouter := router.New(cfg.JWT.Secret, router.Handlers{
+		Auth: authHandler,
 	})
 
-	server := &http.Server{
+	srv := &http.Server{
 		Addr:         fmt.Sprintf(":%d", cfg.Server.Port),
-		Handler:      router,
+		Handler:      ginRouter,
 		ReadTimeout:  cfg.Server.ReadTimeout,
 		WriteTimeout: cfg.Server.WriteTimeout,
 	}
 
-	serverErrors := make(chan error, 1)
+	serverErr := make(chan error, 1)
 
 	go func() {
-		log.Printf("api server listening on port %d", cfg.Server.Port)
-		if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-			serverErrors <- err
+		log.Printf("[INFO] api server listening on :%d", cfg.Server.Port)
+		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			serverErr <- fmt.Errorf("server listen error: %w", err)
 		}
 	}()
 
@@ -48,20 +72,20 @@ func main() {
 	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
 
 	select {
-	case err := <-serverErrors:
-		log.Fatalf("server error: %v", err)
+	case err := <-serverErr:
+		log.Fatalf("[FATAL] %v", err)
 
 	case sig := <-quit:
-		log.Printf("received signal %s, initiating graceful shutdown", sig)
+		log.Printf("[INFO] received signal %s — initiating graceful shutdown", sig)
 
 		ctx, cancel := context.WithTimeout(context.Background(), cfg.Server.ShutdownTimeout)
 		defer cancel()
 
-		if err := server.Shutdown(ctx); err != nil {
-			log.Printf("graceful shutdown failed: %v", err)
+		if err := srv.Shutdown(ctx); err != nil {
+			log.Printf("[ERROR] graceful shutdown incomplete: %v", err)
 			os.Exit(1)
 		}
 
-		log.Println("server stopped cleanly")
+		log.Printf("[INFO] %s stopped cleanly", cfg.App.Name)
 	}
 }
