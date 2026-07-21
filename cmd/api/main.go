@@ -40,16 +40,20 @@ func main() {
 
 	// Repositories
 	userRepo := postgres.NewUserRepo(db)
+	paymentRepo := postgres.NewPaymentRepo(db)
 
 	// Services
 	authService := service.NewAuthService(userRepo, cfg.JWT)
+	paymentService := service.NewPaymentService(paymentRepo)
 
 	// Handlers
 	authHandler := handler.NewAuthHandler(authService)
+	paymentHandler := handler.NewPaymentHandler(paymentService)
 
 	// Router
 	ginRouter := router.New(cfg.JWT.Secret, router.Handlers{
-		Auth: authHandler,
+		Auth:    authHandler,
+		Payment: paymentHandler,
 	})
 
 	srv := &http.Server{

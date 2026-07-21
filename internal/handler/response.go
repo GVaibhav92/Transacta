@@ -8,10 +8,6 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-func successResponse(c *gin.Context, status int, data any) {
-	c.JSON(status, gin.H{"data": data})
-}
-
 func errorResponse(c *gin.Context, status int, message string) {
 	c.JSON(status, gin.H{"error": message})
 }
@@ -41,7 +37,7 @@ func handleError(c *gin.Context, err error) {
 		errors.Is(err, domain.ErrAccountDisabled):
 		errorResponse(c, http.StatusForbidden, err.Error())
 
-	// 422 Unprocessable Entity — business rule violations
+	// 422 Unprocessable Entity
 	case errors.Is(err, domain.ErrInvalidStateTransition),
 		errors.Is(err, domain.ErrPaymentNotSucceeded),
 		errors.Is(err, domain.ErrPaymentAlreadyRefunded),
@@ -50,9 +46,13 @@ func handleError(c *gin.Context, err error) {
 		errors.Is(err, domain.ErrInvalidCurrency):
 		errorResponse(c, http.StatusUnprocessableEntity, err.Error())
 
-	// 500 Internal Server Error — anything else
+	// 422 — invalid role
+	case errors.Is(err, domain.ErrInvalidRole):
+		errorResponse(c, http.StatusUnprocessableEntity, err.Error())
+
+	// 500 Internal Server Error
 	default:
-		c.Error(err) // attaches error to Gin context for logging middleware
+		c.Error(err)
 		errorResponse(c, http.StatusInternalServerError, "an internal error occurred")
 	}
 }

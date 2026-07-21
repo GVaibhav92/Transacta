@@ -12,8 +12,8 @@ import (
 )
 
 type Handlers struct {
-	Auth *handler.AuthHandler
-	// Phase 4: Payment  *handler.PaymentHandler
+	Auth    *handler.AuthHandler
+	Payment *handler.PaymentHandler
 	// Phase 8: Refund   *handler.RefundHandler
 	// Phase 10: Webhook *handler.WebhookHandler
 }
@@ -46,8 +46,14 @@ func New(jwtSecret string, h Handlers) *gin.Engine {
 			authRoutes.GET("/me", h.Auth.Me)
 		}
 
-		// Payment routes — wired in Phase 4
-		v1.Group("/payments")
+		// Payment routes — merchants only
+		payments := v1.Group("/payments")
+		payments.Use(middleware.RequireRole(domain.RoleMerchant))
+		{
+			payments.POST("", h.Payment.CreatePayment)
+			payments.GET("", h.Payment.ListPayments)
+			payments.GET("/:id", h.Payment.GetPayment)
+		}
 
 		// Refund routes — wired in Phase 8
 		v1.Group("/refunds")

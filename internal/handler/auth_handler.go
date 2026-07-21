@@ -1,7 +1,6 @@
 package handler
 
 import (
-	"errors"
 	"net/http"
 	"time"
 
@@ -67,7 +66,7 @@ func (h *AuthHandler) Register(c *gin.Context) {
 		Role:     req.Role,
 	})
 	if err != nil {
-		h.handleError(c, err)
+		handleError(c, err)
 		return
 	}
 
@@ -87,7 +86,7 @@ func (h *AuthHandler) Login(c *gin.Context) {
 		Password: req.Password,
 	})
 	if err != nil {
-		h.handleError(c, err)
+		handleError(c, err)
 		return
 	}
 
@@ -104,25 +103,9 @@ func (h *AuthHandler) Me(c *gin.Context) {
 
 	user, err := h.authService.GetUserByID(c.Request.Context(), userID)
 	if err != nil {
-		h.handleError(c, err)
+		handleError(c, err)
 		return
 	}
 
 	c.JSON(http.StatusOK, toUserResponse(user))
-}
-
-// maps domain sentinel errors to HTTP statuses
-func (h *AuthHandler) handleError(c *gin.Context, err error) {
-	switch {
-	case errors.Is(err, domain.ErrEmailAlreadyExists):
-		c.JSON(http.StatusConflict, gin.H{"error": "an account with this email already exists"})
-	case errors.Is(err, domain.ErrInvalidRole):
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid role"})
-	case errors.Is(err, domain.ErrInvalidCredentials):
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid email or password"})
-	case errors.Is(err, domain.ErrUserNotFound):
-		c.JSON(http.StatusNotFound, gin.H{"error": "user not found"})
-	default:
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal server error"})
-	}
 }
