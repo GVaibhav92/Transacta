@@ -3,9 +3,9 @@ package handler
 import (
 	"net/http"
 	"strconv"
-	"time"
 
 	"github.com/GVaibhav92/Transacta/internal/domain"
+	"github.com/GVaibhav92/Transacta/internal/dto"
 	"github.com/GVaibhav92/Transacta/internal/handler/middleware"
 	"github.com/GVaibhav92/Transacta/internal/service"
 	"github.com/gin-gonic/gin"
@@ -25,45 +25,11 @@ func NewPaymentHandler(paymentService *service.PaymentService) *PaymentHandler {
 	return &PaymentHandler{paymentService: paymentService}
 }
 
-type createPaymentRequest struct {
-	Amount      int64  `json:"amount" binding:"required"`
-	Currency    string `json:"currency" binding:"required,len=3"`
-	Description string `json:"description"`
-}
-
-type paymentResponse struct {
-	ID            uuid.UUID            `json:"id"`
-	MerchantID    uuid.UUID            `json:"merchant_id"`
-	Amount        int64                `json:"amount"`
-	Currency      string               `json:"currency"`
-	Status        domain.PaymentStatus `json:"status"`
-	Description   string               `json:"description,omitempty"`
-	FailureReason string               `json:"failure_reason,omitempty"`
-	Metadata      map[string]any       `json:"metadata,omitempty"`
-	CreatedAt     time.Time            `json:"created_at"`
-	UpdatedAt     time.Time            `json:"updated_at"`
-}
-
-func toPaymentResponse(p *domain.Payment) paymentResponse {
-	return paymentResponse{
-		ID:            p.ID,
-		MerchantID:    p.MerchantID,
-		Amount:        p.Amount,
-		Currency:      p.Currency,
-		Status:        p.Status,
-		Description:   p.Description,
-		FailureReason: p.FailureReason,
-		Metadata:      p.Metadata,
-		CreatedAt:     p.CreatedAt,
-		UpdatedAt:     p.UpdatedAt,
-	}
-}
-
 type listPaymentsResponse struct {
-	Payments []paymentResponse `json:"payments"`
-	Limit    int               `json:"limit"`
-	Offset   int               `json:"offset"`
-	Count    int               `json:"count"`
+	Payments []dto.PaymentResponse `json:"payments"`
+	Limit    int                   `json:"limit"`
+	Offset   int                   `json:"offset"`
+	Count    int                   `json:"count"`
 }
 
 // handles POST /api/v1/payments.
@@ -74,24 +40,29 @@ func (h *PaymentHandler) CreatePayment(c *gin.Context) {
 		return
 	}
 
-	var req createPaymentRequest
+	var req dto.CreatePaymentRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
 
+	idempotencyKey := c.GetHeader(middleware.HeaderIdempotencyKey)
+
 	payment, err := h.paymentService.CreatePayment(c.Request.Context(), domain.CreatePaymentInput{
-		MerchantID:  merchantID,
-		Amount:      req.Amount,
-		Currency:    req.Currency,
-		Description: req.Description,
+		MerchantID:     merchantID,
+		Amount:         req.Amount,
+		Currency:       req.Currency,
+		Description:    req.Description,
+		IdempotencyKey: idempotencyKey,
 	})
 	if err != nil {
 		handleError(c, err)
 		return
 	}
 
-	c.JSON(http.StatusCreated, toPaymentResponse(payment))
+	middleware.SetPaymentID(c, payment.ID)
+
+	c.JSON(http.StatusCreated, dto.NewPaymentResponse(payment))
 }
 
 // handles GET /api/v1/payments/:id.
@@ -114,7 +85,7 @@ func (h *PaymentHandler) GetPayment(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, toPaymentResponse(payment))
+	c.JSON(http.StatusOK, dto.NewPaymentResponse(payment))
 }
 
 // handles GET /api/v1/payments.
@@ -141,9 +112,9 @@ func (h *PaymentHandler) ListPayments(c *gin.Context) {
 		return
 	}
 
-	responses := make([]paymentResponse, 0, len(payments))
+	responses := make([]dto.PaymentResponse, 0, len(payments))
 	for _, p := range payments {
-		responses = append(responses, toPaymentResponse(p))
+		responses = append(responses, dto.NewPaymentResponse(p))
 	}
 
 	c.JSON(http.StatusOK, listPaymentsResponse{

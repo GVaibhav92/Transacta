@@ -37,7 +37,7 @@ func (s *PaymentService) CreatePayment(ctx context.Context, input domain.CreateP
 		Currency:       currency,
 		Status:         domain.PaymentStatusPending,
 		Description:    input.Description,
-		IdempotencyKey: "",
+		IdempotencyKey: input.IdempotencyKey,
 		Metadata:       input.Metadata,
 	}
 

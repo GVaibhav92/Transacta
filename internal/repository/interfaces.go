@@ -23,6 +23,26 @@ type PaymentRepository interface {
 	List(ctx context.Context, limit, offset int) ([]*domain.Payment, error)
 }
 
+type IdempotencyState int
+
+const (
+	Acquired IdempotencyState = iota
+	InProgress
+	Completed
+)
+
+type BeginResult struct {
+	State       IdempotencyState
+	PaymentID   uuid.UUID
+	RequestHash string
+}
+
+type IdempotencyRepository interface {
+	TryBegin(ctx context.Context, merchantID uuid.UUID, key string, requestHash string) (BeginResult, error)
+	Complete(ctx context.Context, merchantID uuid.UUID, key string, paymentID uuid.UUID, requestHash string) error
+	Release(ctx context.Context, merchantID uuid.UUID, key string) error
+}
+
 type RefundRepository interface {
 	Create(ctx context.Context, refund *domain.Refund) error
 	FindByID(ctx context.Context, id uuid.UUID) (*domain.Refund, error)

@@ -8,6 +8,8 @@ import (
 	"github.com/GVaibhav92/Transacta/internal/domain"
 	"github.com/GVaibhav92/Transacta/internal/handler"
 	"github.com/GVaibhav92/Transacta/internal/handler/middleware"
+	"github.com/GVaibhav92/Transacta/internal/repository"
+	"github.com/GVaibhav92/Transacta/internal/service"
 	"github.com/gin-gonic/gin"
 )
 
@@ -19,7 +21,12 @@ type Handlers struct {
 }
 
 // wires the Gin engine, global middleware, and route groups.
-func New(jwtSecret string, h Handlers) *gin.Engine {
+func New(
+	jwtSecret string,
+	h Handlers,
+	idempotencyRepo repository.IdempotencyRepository,
+	paymentService *service.PaymentService,
+) *gin.Engine {
 	engine := gin.New()
 
 	engine.Use(gin.Recovery())
@@ -50,7 +57,10 @@ func New(jwtSecret string, h Handlers) *gin.Engine {
 		payments := v1.Group("/payments")
 		payments.Use(middleware.RequireRole(domain.RoleMerchant))
 		{
-			payments.POST("", h.Payment.CreatePayment)
+			// Idempotency only applies to the mutating (create) route —
+			// GET requests are naturally idempotent and don't participate
+			// in the lock/retry flow.
+			payments.POST("", middleware.Idempotency(idempotencyRepo, paymentService), h.Payment.CreatePayment)
 			payments.GET("", h.Payment.ListPayments)
 			payments.GET("/:id", h.Payment.GetPayment)
 		}

@@ -58,7 +58,8 @@ type RedisConfig struct {
 	Password string `envconfig:"REDIS_PASSWORD" default:""`
 	DB       int    `envconfig:"REDIS_DB"       default:"0"`
 
-	IdempotencyTTL time.Duration `envconfig:"REDIS_IDEMPOTENCY_TTL" default:"24h"`
+	IdempotencyLockTTL      time.Duration `envconfig:"REDIS_IDEMPOTENCY_LOCK_TTL"      default:"30s"`
+	IdempotencyCompletedTTL time.Duration `envconfig:"REDIS_IDEMPOTENCY_COMPLETED_TTL" default:"24h"`
 }
 
 func (r RedisConfig) Addr() string {
